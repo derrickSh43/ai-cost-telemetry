@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWS Bedrock AI Cost Telemetry — Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0f1117;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e2e8f0;
+    min-height: 100vh;
+    padding: 40px 24px;
+  }
+
+  .page {
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ── Header ── */
+  .header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .header .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #4a9eff;
+    margin-bottom: 12px;
+  }
+  .header h1 {
+    font-size: 32px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #e2e8f0 0%, #94a3b8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  .header p {
+    font-size: 14px;
+    color: #64748b;
+  }
+
+  /* ── Main flow ── */
+  .flow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    justify-content: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+
+  /* ── Arrow connector ── */
+  .arrow {
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    margin-top: 60px;          /* align to card mid-point */
+    flex-shrink: 0;
+  }
+  .arrow svg { display: block; }
+
+  /* ── Column ── */
+  .col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    width: 170px;
+  }
+
+  /* ── Card ── */
+  .card {
+    width: 160px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    position: relative;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: default;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+  }
+  .card .icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .card .label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    line-height: 1.3;
+  }
+  .card .sublabel {
+    font-size: 10px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  .card .badge {
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    margin-top: 2px;
+  }
+
+  /* colour themes */
+  .card.bedrock   { background: linear-gradient(145deg, #1a1f2e, #1e253a); border-color: #3b4a6b; }
+  .card.bedrock .icon { background: #1e3a5f; }
+  .card.cwlogs    { background: linear-gradient(145deg, #1a2416, #1e2b1a); border-color: #3a5c30; }
+  .card.cwlogs .icon { background: #1e3b15; }
+  .card.lambda-p  { background: linear-gradient(145deg, #2a1f0f, #30240f); border-color: #7a5c1a; }
+  .card.lambda-p .icon { background: #5a3e0a; }
+  .card.s3        { background: linear-gradient(145deg, #1a1620, #20183a); border-color: #5a3b8c; }
+  .card.s3 .icon  { background: #3d1f70; }
+  .card.aurora    { background: linear-gradient(145deg, #0f1f2a, #102535); border-color: #1b6fa8; }
+  .card.aurora .icon { background: #0b3d6e; }
+  .card.cw        { background: linear-gradient(145deg, #1a1516, #281718); border-color: #8c2020; }
+  .card.cw .icon  { background: #6b1010; }
+  .card.sns       { background: linear-gradient(145deg, #1a1520, #201828); border-color: #7a3b9c; }
+  .card.sns .icon { background: #4d1f6e; }
+  .card.kms       { background: linear-gradient(145deg, #201a10, #28200f); border-color: #8c6610; }
+  .card.kms .icon { background: #6b4a08; }
+  .card.vpc       { background: linear-gradient(145deg, #101a20, #12202a); border-color: #206080; }
+  .card.vpc .icon { background: #0d4060; }
+  .card.athena    { background: linear-gradient(145deg, #1a2020, #1e2828); border-color: #287080; }
+  .card.athena .icon { background: #124850; }
+  .card.cur       { background: linear-gradient(145deg, #1e1a10, #252010); border-color: #807040; }
+  .card.cur .icon { background: #5a4a10; }
+  .card.lambda-br { background: linear-gradient(145deg, #1a1020, #201228); border-color: #70208c; }
+  .card.lambda-br .icon { background: #4d0e70; }
+  .card.lambda-rc { background: linear-gradient(145deg, #101a15, #121e18); border-color: #206040; }
+  .card.lambda-rc .icon { background: #0d4025; }
+
+  /* badge colours */
+  .badge.blue   { background: #1e3a5f; color: #4a9eff; }
+  .badge.green  { background: #1e3b15; color: #4aff88; }
+  .badge.orange { background: #5a3e0a; color: #ffb84a; }
+  .badge.purple { background: #3d1f70; color: #b04aff; }
+  .badge.teal   { background: #124850; color: #4affd8; }
+  .badge.red    { background: #6b1010; color: #ff6b6b; }
+  .badge.yellow { background: #6b4a08; color: #ffd04a; }
+  .badge.gray   { background: #2a2a2a; color: #94a3b8; }
+
+  /* ── Section labels ── */
+  .section-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #475569;
+    text-align: center;
+    padding: 4px 10px;
+    border: 1px solid #1e293b;
+    border-radius: 20px;
+    background: #0f1117;
+    width: max-content;
+    max-width: 150px;
+    margin: 0 auto;
+  }
+
+  /* ── Bottom grids ── */
+  .bottom-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 24px;
+    margin-top: 40px;
+  }
+
+  .panel {
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 16px;
+    padding: 20px;
+    background: #111827;
+  }
+  .panel h3 {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #4a9eff;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel h3::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, #1e40af33, transparent);
+  }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 1px solid #1e293b;
+    font-size: 12px;
+  }
+  .metric-row:last-child { border-bottom: none; }
+  .metric-row .key { color: #94a3b8; }
+  .metric-row .val { font-weight: 600; color: #e2e8f0; font-size: 11px; }
+  .metric-row .val.blue   { color: #4a9eff; }
+  .metric-row .val.green  { color: #4aff88; }
+  .metric-row .val.orange { color: #ffb84a; }
+  .metric-row .val.purple { color: #b04aff; }
+  .metric-row .val.red    { color: #ff6b6b; }
+  .metric-row .val.teal   { color: #4affd8; }
+
+  .alarm-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid #1e293b;
+    font-size: 11px;
+  }
+  .alarm-row:last-child { border-bottom: none; }
+  .alarm-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+  .alarm-dot.warn   { background: #fbbf24; }
+  .alarm-dot.crit   { background: #ef4444; }
+  .alarm-dot.info   { background: #60a5fa; }
+  .alarm-name { font-weight: 600; color: #e2e8f0; display: block; }
+  .alarm-desc { color: #64748b; display: block; margin-top: 2px; font-size: 10px; }
+
+  /* ── Flow stage labels on top ── */
+  .flow-stage {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #334155;
+    text-align: center;
+    margin-bottom: 4px;
+  }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 36px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: #64748b;
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  /* ── Data-flow pill ── */
+  .data-flow-label {
+    font-size: 9px;
+    color: #475569;
+    text-align: center;
+    margin-top: -6px;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── Fork arrow (one-to-many) ── */
+  .fork-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px;
+    margin-top: 24px;
+    flex-shrink: 0;
+  }
+  .fork-line {
+    width: 1px;
+    background: #334155;
+    flex: 1;
+  }
+
+  /* responsive */
+  @media (max-width: 1200px) {
+    .bottom-section { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 800px) {
+    .bottom-section { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; align-items: center; }
+    .arrow { transform: rotate(90deg); margin-top: 0; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="eyebrow">AWS Infrastructure · Terraform · Production-Grade</div>
+    <h1>Bedrock AI Cost Telemetry Platform</h1>
+    <p>Near-real-time Bedrock API cost capture, anomaly detection, and CUR reconciliation</p>
+  </div>
+
+  <!-- MAIN DATA FLOW -->
+  <div class="flow">
+
+    <!-- 1. Bedrock -->
+    <div class="col">
+      <div class="flow-stage">Invocation</div>
+      <div class="card bedrock">
+        <div class="icon">🤖</div>
+        <div class="label">AWS Bedrock</div>
+        <div class="sublabel">Foundation model API calls</div>
+        <span class="badge blue">Source</span>
+      </div>
+    </div>
+
+    <div class="arrow">
+      <svg width="36" height="18" viewBox="0 0 36 18">
+        <defs><marker id="a1" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#3b4a6b"/></marker></defs>
+        <line x1="2" y1="9" x2="30" y2="9" stroke="#3b4a6b" stroke-width="1.5" marker-end="url(#a1)"/>
+      </svg>
+    </div>
+
+    <!-- 2. CloudWatch Logs -->
+    <div class="col">
+      <div class="flow-stage">Log Capture</div>
+      <div class="card cwlogs">
+        <div class="icon">📋</div>
+        <div class="label">CloudWatch Logs</div>
+        <div class="sublabel">/aws/bedrock/modelinvocations</div>
+        <span class="badge green">30-day retention</span>
+      </div>
+    </div>
+
+    <div class="arrow">
+      <svg width="36" height="18" viewBox="0 0 36 18">
+        <defs><marker id="a2" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#3a5c30"/></marker></defs>
+        <line x1="2" y1="9" x2="30" y2="9" stroke="#3a5c30" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a2)"/>
+      </svg>
+    </div>
+
+    <!-- 3. Parser Lambda -->
+    <div class="col">
+      <div class="flow-stage">Processing</div>
+      <div class="card lambda-p">
+        <div class="icon">⚡</div>
+        <div class="label">Parser Lambda</div>
+        <div class="sublabel">Python 3.12 · 512 MB · 60s</div>
+        <span class="badge orange">Concurrency: 10</span>
+      </div>
+    </div>
+
+    <!-- fork arrows right -->
+    <div style="display:flex; flex-direction:column; align-items:center; gap:0; margin-top:38px; flex-shrink:0;">
+      <svg width="50" height="160" viewBox="0 0 50 160">
+        <defs>
+          <marker id="af1" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#7a5c1a"/></marker>
+          <marker id="af2" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#7a5c1a"/></marker>
+          <marker id="af3" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#7a5c1a"/></marker>
+        </defs>
+        <!-- stem -->
+        <line x1="4" y1="80" x2="26" y2="80" stroke="#7a5c1a" stroke-width="1.5"/>
+        <!-- branch vertical -->
+        <line x1="26" y1="25" x2="26" y2="135" stroke="#7a5c1a" stroke-width="1.5"/>
+        <!-- top branch -->
+        <line x1="26" y1="25" x2="44" y2="25" stroke="#7a5c1a" stroke-width="1.5" marker-end="url(#af1)"/>
+        <!-- middle branch -->
+        <line x1="26" y1="80" x2="44" y2="80" stroke="#7a5c1a" stroke-width="1.5" marker-end="url(#af2)"/>
+        <!-- bottom branch -->
+        <line x1="26" y1="135" x2="44" y2="135" stroke="#7a5c1a" stroke-width="1.5" marker-end="url(#af3)"/>
+      </svg>
+    </div>
+
+    <!-- 4. Outputs column -->
+    <div class="col" style="width:170px; gap:16px; margin-top:4px;">
+      <div class="flow-stage">Outputs</div>
+      <div class="card s3">
+        <div class="icon">🗄️</div>
+        <div class="label">S3 Archive</div>
+        <div class="sublabel">Normalized events · Failures · Pricing seed</div>
+        <span class="badge purple">365-day retention</span>
+      </div>
+      <div class="card aurora">
+        <div class="icon">🐘</div>
+        <div class="label">Aurora PostgreSQL</div>
+        <div class="sublabel">Serverless v2 · 0.5–4 ACU · aicostledger</div>
+        <span class="badge blue">RDS Data API</span>
+      </div>
+      <div class="card cw">
+        <div class="icon">📊</div>
+        <div class="label">CloudWatch Metrics</div>
+        <div class="sublabel">AI/BedrockCost namespace · Custom dimensions</div>
+        <span class="badge red">10+ metrics</span>
+      </div>
+    </div>
+
+    <div class="arrow" style="margin-top:60px;">
+      <svg width="36" height="18" viewBox="0 0 36 18">
+        <defs><marker id="a3" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#8c2020"/></marker></defs>
+        <line x1="2" y1="9" x2="30" y2="9" stroke="#8c2020" stroke-width="1.5" marker-end="url(#a3)"/>
+      </svg>
+    </div>
+
+    <!-- 5. Burn Rate Lambda -->
+    <div class="col">
+      <div class="flow-stage">Analysis</div>
+      <div class="card lambda-br">
+        <div class="icon">🔥</div>
+        <div class="label">Burn Rate Lambda</div>
+        <div class="sublabel">Python 3.12 · 256 MB · every 5 min</div>
+        <span class="badge purple">MA20 spike detect</span>
+      </div>
+    </div>
+
+    <div class="arrow" style="margin-top:60px;">
+      <svg width="36" height="18" viewBox="0 0 36 18">
+        <defs><marker id="a4" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#8c2020"/></marker></defs>
+        <line x1="2" y1="9" x2="30" y2="9" stroke="#8c2020" stroke-width="1.5" marker-end="url(#a4)"/>
+      </svg>
+    </div>
+
+    <!-- 6. Alarms + SNS -->
+    <div class="col" style="gap:14px; margin-top:4px;">
+      <div class="flow-stage">Alerts</div>
+      <div class="card cw" style="width:160px;">
+        <div class="icon">🚨</div>
+        <div class="label">CW Alarms</div>
+        <div class="sublabel">5 alarms · Spike · Budget · Parser errors</div>
+        <span class="badge red">SNS triggered</span>
+      </div>
+      <div class="card sns">
+        <div class="icon">📬</div>
+        <div class="label">SNS Topic</div>
+        <div class="sublabel">KMS encrypted email alerts</div>
+        <span class="badge purple">Email subs</span>
+      </div>
+    </div>
+
+  </div><!-- /flow -->
+
+  <!-- CUR reconciliation -->
+  <div style="margin-top: 32px; border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 20px 24px; background: #0d111a;">
+    <div style="font-size:10px; font-weight:700; letter-spacing:2px; color:#475569; margin-bottom:16px; text-transform:uppercase;">Stage 2 — CUR Reconciliation Pipeline</div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:0; flex-wrap:wrap;">
+
+      <div class="col" style="width:155px;">
+        <div class="card cur" style="width:150px;">
+          <div class="icon">💰</div>
+          <div class="label">AWS BCM / CUR 2.0</div>
+          <div class="sublabel">Bedrock line items · hourly · PARQUET</div>
+          <span class="badge yellow">Billing acct</span>
+        </div>
+      </div>
+
+      <div class="arrow" style="margin-top:40px;">
+        <svg width="36" height="18" viewBox="0 0 36 18">
+          <defs><marker id="b1" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#807040"/></marker></defs>
+          <line x1="2" y1="9" x2="30" y2="9" stroke="#807040" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#b1)"/>
+        </svg>
+      </div>
+
+      <div class="col" style="width:155px;">
+        <div class="card s3" style="width:150px;">
+          <div class="icon">🗄️</div>
+          <div class="label">CUR S3 Archive</div>
+          <div class="sublabel">7-year retention · Athena results</div>
+          <span class="badge purple">KMS encrypted</span>
+        </div>
+      </div>
+
+      <div class="arrow" style="margin-top:40px;">
+        <svg width="36" height="18" viewBox="0 0 36 18">
+          <defs><marker id="b2" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#287080"/></marker></defs>
+          <line x1="2" y1="9" x2="30" y2="9" stroke="#287080" stroke-width="1.5" marker-end="url(#b2)"/>
+        </svg>
+      </div>
+
+      <div class="col" style="width:155px;">
+        <div class="card athena" style="width:150px;">
+          <div class="icon">🔍</div>
+          <div class="label">Amazon Athena</div>
+          <div class="sublabel">Glue catalog · bedrock_cur table</div>
+          <span class="badge teal">SQL queries</span>
+        </div>
+      </div>
+
+      <div class="arrow" style="margin-top:40px;">
+        <svg width="36" height="18" viewBox="0 0 36 18">
+          <defs><marker id="b3" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#206040"/></marker></defs>
+          <line x1="2" y1="9" x2="30" y2="9" stroke="#206040" stroke-width="1.5" marker-end="url(#b3)"/>
+        </svg>
+      </div>
+
+      <div class="col" style="width:155px;">
+        <div class="card lambda-rc" style="width:150px;">
+          <div class="icon">⚖️</div>
+          <div class="label">Reconciliation Lambda</div>
+          <div class="sublabel">Daily 08:30 UTC · 256 MB · 120s</div>
+          <span class="badge green">CUR vs Ledger</span>
+        </div>
+      </div>
+
+      <div class="arrow" style="margin-top:40px;">
+        <svg width="36" height="18" viewBox="0 0 36 18">
+          <defs><marker id="b4" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="#8c2020"/></marker></defs>
+          <line x1="2" y1="9" x2="30" y2="9" stroke="#8c2020" stroke-width="1.5" marker-end="url(#b4)"/>
+        </svg>
+      </div>
+
+      <div class="col" style="width:155px;">
+        <div class="card cw" style="width:150px;">
+          <div class="icon">📉</div>
+          <div class="label">Variance Metrics</div>
+          <div class="sublabel">BillingVarianceUSD written to CW + Aurora</div>
+          <span class="badge red">Reconciliation</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- BOTTOM PANELS -->
+  <div class="bottom-section">
+
+    <!-- Security & Encryption -->
+    <div class="panel">
+      <h3>🔐 Security &amp; Encryption</h3>
+      <div class="metric-row"><span class="key">KMS Keys</span><span class="val blue">5 separate keys</span></div>
+      <div class="metric-row"><span class="key">Key rotation</span><span class="val green">Automatic</span></div>
+      <div class="metric-row"><span class="key">S3 public access</span><span class="val green">Blocked</span></div>
+      <div class="metric-row"><span class="key">S3 transport</span><span class="val green">HTTPS only</span></div>
+      <div class="metric-row"><span class="key">VPC</span><span class="val blue">10.42.0.0/16 — 2 private subnets</span></div>
+      <div class="metric-row"><span class="key">RDS access</span><span class="val teal">RDS Data API only (no ingress)</span></div>
+      <div class="metric-row"><span class="key">RDS password</span><span class="val purple">Secrets Manager + KMS</span></div>
+      <div class="metric-row"><span class="key">IAM model</span><span class="val green">Least privilege per Lambda</span></div>
+      <div class="metric-row"><span class="key">SNS topic</span><span class="val blue">KMS encrypted</span></div>
+      <div class="metric-row"><span class="key">CloudWatch Logs</span><span class="val blue">KMS encrypted</span></div>
+    </div>
+
+    <!-- CloudWatch Alarms -->
+    <div class="panel">
+      <h3>🚨 CloudWatch Alarms (SNS → Email)</h3>
+      <div class="alarm-row">
+        <div class="alarm-dot warn"></div>
+        <div>
+          <span class="alarm-name">Cost Spike Warning</span>
+          <span class="alarm-desc">Spike ratio &gt; 3× MA20 baseline</span>
+        </div>
+      </div>
+      <div class="alarm-row">
+        <div class="alarm-dot crit"></div>
+        <div>
+          <span class="alarm-name">Cost Spike Critical</span>
+          <span class="alarm-desc">Spike ratio &gt; 5× MA20 baseline</span>
+        </div>
+      </div>
+      <div class="alarm-row">
+        <div class="alarm-dot crit"></div>
+        <div>
+          <span class="alarm-name">Daily Budget Exceeded</span>
+          <span class="alarm-desc">Projected daily spend &gt; $100 USD</span>
+        </div>
+      </div>
+      <div class="alarm-row">
+        <div class="alarm-dot crit"></div>
+        <div>
+          <span class="alarm-name">Parser Errors</span>
+          <span class="alarm-desc">Any Lambda parsing failure &gt; 0</span>
+        </div>
+      </div>
+      <div class="alarm-row">
+        <div class="alarm-dot warn"></div>
+        <div>
+          <span class="alarm-name">Pricing Lookup Miss</span>
+          <span class="alarm-desc">Model not found in pricing seed</span>
+        </div>
+      </div>
+      <div class="alarm-row">
+        <div class="alarm-dot info"></div>
+        <div>
+          <span class="alarm-name">Lambda Invocation Errors</span>
+          <span class="alarm-desc">Parser function errors &gt; 0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Key Metrics -->
+    <div class="panel">
+      <h3>📊 Key Metrics &amp; Config</h3>
+      <div class="metric-row"><span class="key">CW Namespace</span><span class="val blue">AI/BedrockCost</span></div>
+      <div class="metric-row"><span class="key">EstimatedCostUSD</span><span class="val green">Per invocation</span></div>
+      <div class="metric-row"><span class="key">EstimatedCostMA20USD</span><span class="val teal">20-period moving avg</span></div>
+      <div class="metric-row"><span class="key">CostSpikeRatio</span><span class="val orange">Current / MA20</span></div>
+      <div class="metric-row"><span class="key">ProjectedDailySpendUSD</span><span class="val purple">Extrapolated from burn rate</span></div>
+      <div class="metric-row"><span class="key">BillingVarianceUSD</span><span class="val red">Internal ledger − CUR billed</span></div>
+      <div class="metric-row"><span class="key">Burn rate schedule</span><span class="val blue">Every 5 minutes</span></div>
+      <div class="metric-row"><span class="key">Reconciliation schedule</span><span class="val blue">Daily 08:30 UTC</span></div>
+      <div class="metric-row"><span class="key">Aurora min / max</span><span class="val green">0.5 ACU / 4 ACU</span></div>
+      <div class="metric-row"><span class="key">Log retention</span><span class="val gray">30 days (Lambda + Bedrock)</span></div>
+    </div>
+
+  </div>
+
+  <!-- LEGEND -->
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#3b4a6b"></div> AWS Bedrock</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#3a5c30"></div> CloudWatch Logs</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7a5c1a"></div> Lambda (compute)</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#5a3b8c"></div> S3 Storage</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#1b6fa8"></div> Aurora PostgreSQL</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#8c2020"></div> CloudWatch Metrics/Alarms</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7a3b9c"></div> SNS Notifications</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#807040"></div> CUR / Billing</div>
+    <div class="legend-item">
+      <svg width="28" height="10" viewBox="0 0 28 10">
+        <line x1="0" y1="5" x2="28" y2="5" stroke="#475569" stroke-width="1.5" stroke-dasharray="5,3"/>
+      </svg>
+      Optional / staged
+    </div>
+  </div>
+
+  <div style="text-align:center; margin-top:32px; font-size:10px; color:#334155; letter-spacing:1px;">
+    TERRAFORM · PYTHON 3.12 · AWS · AURORA POSTGRESQL SERVERLESS v2 · KMS · VPC
+  </div>
+
+</div>
+</body>
+</html>

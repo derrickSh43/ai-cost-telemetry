@@ -1,0 +1,32 @@
+project_name = "ai-cost-telemetry"
+environment  = "dev"
+aws_region   = "us-east-1"
+
+# Stage 1: leave both false for the first apply.
+enable_bedrock_logging     = false
+enable_log_subscription    = false
+pricing_ready_for_ingestion = false
+
+# Optional: create the pricing sync Lambda and run it manually first. Enable the
+# schedule only after the generated model_pricing rows are reviewed.
+enable_pricing_sync_schedule = false
+
+# Stage 2: after pricing is loaded/reviewed, enable ingestion if no existing
+# Bedrock invocation logging config needs to be imported.
+# pricing_ready_for_ingestion = true
+# enable_bedrock_logging      = true
+# enable_log_subscription     = true
+
+alert_email_addresses = [
+  "platform-alerts@example.com"
+]
+
+daily_budget_usd = 100
+
+parser_reserved_concurrency     = 25
+cold_start_spike_min_spend_usd  = 1
+cold_start_spike_ratio_value    = 5
+
+# CUR/Data Exports usually belongs in the billing or management account.
+enable_cur_export = false
+enable_cur_reconciliation = false
